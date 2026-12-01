@@ -1,8 +1,8 @@
 import '../src/global.css';
 import 'react-native-gesture-handler';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useColorScheme, View } from 'react-native';
-import { Slot } from 'expo-router';
+import { Slot, useSegments } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -15,6 +15,30 @@ import { AuthProvider } from '@/src/hooks/useAuth';
 import { usePushNotifications } from '@/src/hooks/usePushNotifications';
 import { ThemeProvider, useTheme } from '@/src/hooks/useTheme';
 import { palettes } from '@/src/theme';
+import { initTelemetry, trackScreen } from '@/src/lib/telemetry';
+
+initTelemetry();
+
+/** Route segment → stable screen name. Keyed by the route *pattern*, so record ids never appear. */
+const SCREEN_NAMES: Record<string, string> = {
+  login: 'login',
+  index: 'overview',
+  calendar: 'calendar',
+  subscriptions: 'subscriptions',
+  insights: 'insights',
+  add: 'add_subscription',
+  '[id]': 'subscription_detail',
+  account: 'account',
+};
+
+function useScreenTracking(): void {
+  const segments = useSegments();
+  const last = segments.filter((segment) => !segment.startsWith('(')).pop();
+  const name = last ? (SCREEN_NAMES[last] ?? last) : undefined;
+  useEffect(() => {
+    if (name) trackScreen(name);
+  }, [name]);
+}
 
 setupMockApi();
 
@@ -63,6 +87,7 @@ export default function RootLayout() {
 function AppShell() {
   const { resolvedMode } = useTheme();
   usePushNotifications();
+  useScreenTracking();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style={resolvedMode === 'dark' ? 'light' : 'dark'} />

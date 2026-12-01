@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { track } from '@/src/lib/telemetry';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -117,7 +118,16 @@ export default function InsightsScreen() {
     return list;
   }, [activeSubs, scopedSubs, monthly, byCategory, currency]);
 
+  // The empty-vs-filled split is the health signal for the AI endpoint: someone
+  // with subscriptions who still gets zero insights means the server side is down.
+  const aiCount = aiInsights?.insights.length;
+  useEffect(() => {
+    if (aiCount === undefined) return;
+    track('ai_insights_loaded', { count: aiCount, empty: aiCount === 0 });
+  }, [aiCount]);
+
   async function handleRefreshAiInsights() {
+    track('ai_insights_refreshed');
     setIsRefreshingAiInsights(true);
     try {
       await refreshAiInsights();

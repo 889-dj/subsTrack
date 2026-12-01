@@ -1,3 +1,4 @@
+import { track } from '@/src/lib/telemetry';
 import React, {
   createContext,
   useCallback,
@@ -264,6 +265,14 @@ function ClerkAuthProvider({
       setError(null);
       const result = await signIn.password({ identifier: email, password });
       if (result.error) {
+        const code = (result.error as { code?: string }).code ?? '';
+        track('login_failed', {
+          reason: /password_incorrect|identifier_not_found|invalid/.test(code)
+            ? 'invalid_credentials'
+            : /network/i.test(code)
+              ? 'network'
+              : 'other',
+        });
         const message = clerkMessage(result.error, 'Could not log in. Please try again.');
         setError(message);
         throw new Error(message);
@@ -271,11 +280,13 @@ function ClerkAuthProvider({
       if (signIn.status === 'complete') {
         const finalized = await signIn.finalize();
         if (finalized.error) throw new Error(clerkMessage(finalized.error, 'Could not finish login.'));
+        track('login_succeeded');
         return 'authenticated';
       }
       if (signIn.status === 'needs_second_factor' || signIn.status === 'needs_client_trust') {
         const sent = await signIn.mfa.sendEmailCode();
         if (sent.error) throw new Error(clerkMessage(sent.error, 'Could not send the verification code.'));
+        track('login_verification_required');
         setVerificationKind('signin');
         setVerificationEmail(email);
         return 'verification_required';
@@ -288,6 +299,7 @@ function ClerkAuthProvider({
   const register = useCallback(
     async ({ email, password }: Credentials): Promise<AuthActionResult> => {
       setError(null);
+      track('signup_started');
       const result = await signUp.password({ emailAddress: email, password });
       if (result.error) {
         const message = clerkMessage(result.error, 'Could not create your account.');
@@ -297,10 +309,12 @@ function ClerkAuthProvider({
       if (signUp.status === 'complete') {
         const finalized = await signUp.finalize();
         if (finalized.error) throw new Error(clerkMessage(finalized.error, 'Could not finish sign up.'));
+        track('signup_completed');
         return 'authenticated';
       }
       const sent = await signUp.verifications.sendEmailCode();
       if (sent.error) throw new Error(clerkMessage(sent.error, 'Could not send the verification code.'));
+      track('signup_verification_sent');
       setVerificationKind('signup');
       setVerificationEmail(email);
       return 'verification_required';
@@ -317,12 +331,14 @@ function ClerkAuthProvider({
         if (signUp.status !== 'complete') throw new Error('Email verification is not complete.');
         const finalized = await signUp.finalize();
         if (finalized.error) throw new Error(clerkMessage(finalized.error, 'Could not finish sign up.'));
+        track('signup_completed');
       } else if (verificationKind === 'signin') {
         const result = await signIn.mfa.verifyEmailCode({ code });
         if (result.error) throw new Error(clerkMessage(result.error, 'That code is not valid.'));
         if (signIn.status !== 'complete') throw new Error('Sign-in verification is not complete.');
         const finalized = await signIn.finalize();
         if (finalized.error) throw new Error(clerkMessage(finalized.error, 'Could not finish login.'));
+        track('login_succeeded');
       } else {
         throw new Error('There is no verification in progress.');
       }
@@ -351,12 +367,14 @@ function ClerkAuthProvider({
   }, [signIn, signUp, verificationKind]);
 
   const logout = useCallback(async () => {
+    track('logout');
     await signOut();
     queryClient.clear();
   }, [queryClient, signOut]);
 
   const deleteAccount = useCallback(async () => {
     await authApi.deleteAccount();
+    track('account_deleted');
     queryClient.clear();
     try {
       await signOut();

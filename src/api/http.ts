@@ -1,6 +1,7 @@
 import { USE_MOCK_API } from '@/src/lib/devBypass';
 import axios from 'axios';
 import { getToken } from '@/src/api/tokenStorage';
+import { normalizePath, track } from '@/src/lib/telemetry';
 
 const USE_MOCK = USE_MOCK_API;
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (USE_MOCK ? 'https://mock.substrack.local/v1' : '');
@@ -30,3 +31,19 @@ http.interceptors.request.use(async (config) => {
   }
   return config;
 });
+
+// Failed calls are the clearest "what isn't working" signal. Only the method,
+// the id-stripped path and the status leave the device — never bodies or headers.
+http.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && !axios.isCancel(error)) {
+      track('api_error', {
+        method: (error.config?.method ?? 'get').toUpperCase(),
+        path: normalizePath(error.config?.url ?? 'unknown'),
+        status: error.response?.status ?? (error.code === 'ECONNABORTED' ? 'timeout' : 'network'),
+      });
+    }
+    return Promise.reject(error);
+  },
+);

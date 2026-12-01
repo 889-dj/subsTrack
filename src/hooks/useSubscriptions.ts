@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/src/api/subscriptions';
-import type { Subscription, SubscriptionInput } from '@/src/types';
+import { track, priceBucket } from '@/src/lib/telemetry';
+import { CATEGORIES, type Subscription, type SubscriptionInput } from '@/src/types';
 
 const subscriptionsKey = ['subscriptions'] as const;
 const subscriptionKey = (id: string) => ['subscriptions', id] as const;
@@ -53,7 +54,15 @@ export function useAddSubscription() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: SubscriptionInput) => api.createSubscription(input),
-    onSuccess: () => {
+    onSuccess: (_created: Subscription, input: SubscriptionInput) => {
+      const existing = queryClient.getQueryData<Subscription[]>(subscriptionsKey);
+      track('subscription_created', {
+        category: (CATEGORIES as readonly string[]).includes(input.category ?? '') ? input.category! : 'other',
+        billing_cycle: input.billingCycle,
+        currency: input.currency,
+        price_bucket: priceBucket(input.cost),
+        is_first: existing !== undefined && existing.length === 0,
+      });
       invalidateSpendQueries(queryClient);
     },
   });
@@ -65,6 +74,7 @@ export function useUpdateSubscription() {
     mutationFn: ({ id, input }: { id: string; input: Partial<SubscriptionInput> }) =>
       api.updateSubscription(id, input),
     onSuccess: (updated: Subscription) => {
+      track('subscription_updated');
       invalidateSpendQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: subscriptionKey(updated.id) });
     },
@@ -76,6 +86,7 @@ export function useDeleteSubscription() {
   return useMutation({
     mutationFn: (id: string) => api.deleteSubscription(id),
     onSuccess: () => {
+      track('subscription_deleted');
       invalidateSpendQueries(queryClient);
     },
   });
@@ -87,6 +98,7 @@ function useStatusMutation(action: 'pause' | 'resume') {
     mutationFn: (id: string) =>
       action === 'pause' ? api.pauseSubscription(id) : api.resumeSubscription(id),
     onSuccess: (updated: Subscription) => {
+      track(action === 'pause' ? 'subscription_paused' : 'subscription_resumed');
       invalidateSpendQueries(queryClient);
       queryClient.setQueryData(subscriptionKey(updated.id), updated);
     },

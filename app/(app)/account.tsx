@@ -25,6 +25,12 @@ import {
 import { useTheme, type ThemeModePreference } from '@/src/hooks/useTheme';
 import { pickImage } from '@/src/lib/imagePicker';
 import { registerForPushNotifications } from '@/src/lib/notifications';
+import {
+  isTelemetryAvailable,
+  isTelemetryEnabled,
+  setTelemetryEnabled,
+  track,
+} from '@/src/lib/telemetry';
 import { font, gutter, radius, space, type Palette, type TextStyles } from '@/src/theme';
 
 const APPEARANCE_OPTIONS: {
@@ -49,6 +55,7 @@ export default function AccountScreen() {
   const { colors, text: t, mode, setMode } = useTheme();
   const styles = useMemo(() => createStyles(colors, t), [colors, t]);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [shareUsage, setShareUsage] = useState(isTelemetryEnabled);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
 
   const avatarUrl = me?.avatarUrl ?? undefined;
@@ -270,7 +277,10 @@ export default function AccountScreen() {
           return (
             <Pressable
               key={option.value}
-              onPress={() => setMode(option.value)}
+              onPress={() => {
+                track('theme_changed', { mode: option.value });
+                setMode(option.value);
+              }}
               accessibilityRole="radio"
               accessibilityLabel={`${option.label} appearance`}
               accessibilityState={{ checked: active }}
@@ -309,6 +319,30 @@ export default function AccountScreen() {
         />
       </View>
 
+      {isTelemetryAvailable() ? (
+        <>
+          <Text style={styles.sectionTitle}>Privacy</Text>
+          <View style={styles.actionGroup}>
+            <SettingsRow
+              icon="chart"
+              label={shareUsage ? 'Share anonymous usage data — On' : 'Share anonymous usage data — Off'}
+              onPress={() => {
+                const next = !shareUsage;
+                setShareUsage(next);
+                void setTelemetryEnabled(next);
+              }}
+              disabled={false}
+              colors={colors}
+              styles={styles}
+            />
+          </View>
+          <Text style={styles.privacyNote}>
+            Helps us see which features work and which break. Never includes your name, email,
+            subscription names or exact amounts.
+          </Text>
+        </>
+      ) : null}
+
       <Text style={styles.sectionTitle}>Account</Text>
       <View style={styles.actionGroup}>
         <SettingsRow
@@ -331,7 +365,7 @@ export default function AccountScreen() {
         />
       </View>
 
-      <Text style={styles.version}>subsTrack · 1.0.0</Text>
+      <Text style={styles.version}>subsTrack · 1.1.0</Text>
     </ScrollView>
   );
 }
@@ -466,6 +500,10 @@ const createStyles = (colors: Palette, t: TextStyles) =>
       fontSize: 11,
       lineHeight: 15,
       color: colors.heroMuted,
+    },
+    privacyNote: {
+      ...t.caption,
+      marginTop: space.sm,
     },
     sectionTitle: {
       ...t.section,

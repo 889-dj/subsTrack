@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
+import { track } from '@/src/lib/telemetry';
 import { EmptyState } from '@/src/components/EmptyState';
 import { Icon } from '@/src/components/Icon';
 import { Logo } from '@/src/components/Logo';
@@ -203,7 +204,10 @@ export default function OverviewScreen() {
               data={forecastPoints}
               currency={currency}
               months={forecastRange}
-              onMonthsChange={setForecastRange}
+              onMonthsChange={(months) => {
+                track('forecast_range_changed', { months });
+                setForecastRange(months);
+              }}
             />
           ) : (
             <Text style={t.caption}>Add a subscription to see your forecast.</Text>

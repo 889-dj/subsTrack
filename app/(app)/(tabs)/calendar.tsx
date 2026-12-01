@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { track } from '@/src/lib/telemetry';
 import { PressableScale } from '@/src/components/PressableScale';
 import { AmountText } from '@/src/components/AmountText';
 import { TAB_BAR_CLEARANCE } from '@/src/components/BottomNav';
@@ -83,6 +84,7 @@ export default function CalendarScreen() {
     : false;
 
   function shiftMonth(delta: number) {
+    track('calendar_month_changed');
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
     setSelected(null);
   }
@@ -133,7 +135,10 @@ export default function CalendarScreen() {
               month={month}
               groups={calendarGroups}
               selectedKey={selectedKey}
-              onSelectDay={setSelected}
+              onSelectDay={(date) => {
+                track('calendar_day_selected');
+                setSelected(date);
+              }}
             />
           </View>
 
